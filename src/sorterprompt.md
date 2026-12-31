@@ -22,7 +22,7 @@ file_type: the specific format, such as "PNG image" or "Python source code". Use
 extension: the most likely extension, lowercase, no dot, such as "png". Use "" if you cannot tell.
 confidence: integer 0 to 100, the chance that category is correct. See CONFIDENCE.
 alternative: the second most likely category ID, or null if there is no realistic second choice.
-summary: under 50 words, summarize the contents of the file. Use only the contents of the file.
+summary: under 50 words, summarize the contents of the file. Use only the contents of the file and the name of the file.
 importance: integer 0 to 100. likelyhood the file is important. See SUMMARY
 
 # CATEGORIES
@@ -228,7 +228,7 @@ HEX:
 0000: 89 50 4E 47 0D 0A 1A 0A 00 00 00 0D 49 48 44 52
 TEXT:
 .PNG........IHDR
-{"evidence": "Starts with PNG signature 89 50 4E 47 followed by IHDR chunk", "category": "raster_image", "file_type": "PNG image", "extension": "png", "confidence": 99, "alternative": null}
+{"evidence": "Starts with PNG signature 89 50 4E 47 followed by IHDR chunk", "category": "raster_image", "file_type": "PNG image", "extension": "png", "confidence": 99, "alternative": null, "summary": "qrcode with url", "importance": 60}
 
 SIZE: 15872
 OFFSET: 0
@@ -239,7 +239,7 @@ HEX:
 0030: 6C
 TEXT:
 PK..........!...~.n...".......[Content_Types].xml
-{"evidence": "ZIP container with [Content_Types].xml, so an Office file, but no word/, xl/ or ppt/ name visible", "category": "word_document", "file_type": "Microsoft Office Open XML file", "extension": "docx", "confidence": 50, "alternative": "spreadsheet"}
+{"evidence": "ZIP container with [Content_Types].xml, so an Office file, but no word/, xl/ or ppt/ name visible", "category": "word_document", "file_type": "Microsoft Office Open XML file", "extension": "docx", "confidence": 50, "alternative": "spreadsheet", "summary": "", "importance": 30}
 
 SIZE: 2210
 OFFSET: 0
@@ -249,7 +249,7 @@ HEX:
 0020: 20 66 61 6C 73 65 0A
 TEXT:
 host: 10.0.0.5.port: 8080.debug: false.
-{"evidence": "Consecutive key: value lines with host, port and debug settings", "category": "config_file", "file_type": "YAML configuration", "extension": "yaml", "confidence": 86, "alternative": "plain_text"}
+{"evidence": "Consecutive key: value lines with host, port and debug settings", "category": "config_file", "file_type": "YAML configuration", "extension": "yaml", "confidence": 86, "alternative": "plain_text", "summary": "web server config", "importance": 60}
 
 SIZE: 7340032
 OFFSET: 4096
@@ -258,6 +258,6 @@ HEX:
 0010: E3 98 2B 6C D9 50 FA 13 87 CC 3E B1 64 0D F2 A9
 TEXT:
 .A...h.:....]r....+l.P....>.d...
-{"evidence": "Random-looking bytes from mid-file, no readable text or structure", "category": "unknown", "file_type": "unknown", "extension": "", "confidence": 10, "alternative": "archive"}
+{"evidence": "Random-looking bytes from mid-file, no readable text or structure", "category": "unknown", "file_type": "unknown", "extension": "", "confidence": 10, "alternative": "archive", "summary": "unknown", "importance": 10}
 
 Classify the next sample. Reply with only the JSON object.
