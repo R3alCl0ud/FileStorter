@@ -34,7 +34,6 @@ async function analyzeDir(dir: string) {
     console.log(enteries);
     for (const entry of enteries) {
         let filePath = path.join(dir, entry)
-        console.log(filePath);
         const entryStats = await fs.stat(filePath);
         if (entryStats.isFile()) {
             try {
@@ -47,7 +46,7 @@ async function analyzeDir(dir: string) {
                 let fileText = fileData.toString('utf-8', 0, 3000).replace(/[^\x00-\x7F]/g, ".");
                 let [hasHashAlready] = await db.select().from(resultsTable).where(eq(resultsTable.hash, hash))
                 if (hasHashAlready) {
-                    console.log("Already categorized")
+                    console.log(`[${entry}]`, "Already categorized")
                     continue;
                 }
 
@@ -62,18 +61,19 @@ async function analyzeDir(dir: string) {
                     max_output_tokens: -1,
                     temperature: 0.7
                 });
-                console.log(response.output_text);
                 try {
                     let data = JSON.parse(response.output_text);
+                    console.log(`[${entry}]`, data);
                     await db.insert(resultsTable).values([{ ...data, filePath, hash }]);
                 } catch (e) {
-                    console.error(e);
+                    console.error(`[${entry}]`, e);
+                    console.error(`[${entry}]`, response.output_text);
                 }
             } catch (e) {
                 console.error(e);
             }
         } else {
-            console.log("Not a file, skipping")
+            console.log(`[${entry}]`, "Not a file, skipping")
         }
     }
 }
