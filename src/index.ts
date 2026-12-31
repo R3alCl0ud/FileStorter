@@ -6,12 +6,14 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { argv } from 'node:process';
 import OpenAI from 'openai';
-import { resultsTable } from './db/schema';
+import { failTable, resultsTable } from './db/schema';
+import { Glob, glob } from "glob";
+
 
 const db = drizzle(process.env.DB_FILE_NAME!);
 
 const API_BASE = "http://localhost:8080/v1"
-const SEARCH_DIR = argv[argv.length - 1];
+const SEARCH_DIR = argv[argv.length - 1] || "./input";
 const SETUP_PROMPT = await fs.readFile('./src/sorterprompt.md', { encoding: 'utf8' });
 
 const client = new OpenAI({
@@ -21,6 +23,7 @@ const client = new OpenAI({
 });
 
 async function analyzeDir(dir: string) {
+    console.log(`Scanning: ${dir}`)
     const stats = await fs.stat(dir);
     // stats.
     console.log(stats.isDirectory());
@@ -29,13 +32,14 @@ async function analyzeDir(dir: string) {
         return;
     }
 
-    const enteries = await fs.readdir(dir, { recursive: true });
+    // const enteries = await fs.readdir(dir, { recursive: true, withFileTypes: true });
+    const enteries = new Glob(`${dir}/**`, { withFileTypes: true })
 
-    console.log(enteries);
+    // console.log(enteries.);
     for (const entry of enteries) {
-        let filePath = path.join(dir, entry)
-        const entryStats = await fs.stat(filePath);
-        if (entryStats.isFile()) {
+        let filePath = path.join(entry.parentPath, entry.name)
+        let prefix = filePath.substring(dir.length);
+        if (entry.isFile()) {
             try {
 
                 const fileData = await fs.readFile(filePath);
@@ -46,7 +50,8 @@ async function analyzeDir(dir: string) {
                 let fileText = fileData.toString('utf-8', 0, 3000).replace(/[^\x00-\x7F]/g, ".");
                 let [hasHashAlready] = await db.select().from(resultsTable).where(eq(resultsTable.hash, hash))
                 if (hasHashAlready) {
-                    console.log(`[${entry}]`, "Already categorized")
+                    console.log(`[${prefix}]`, "Already categorized")
+                    await db.insert(resultsTable).values([{ filePath, hash, confidence: 90 }]).onConflictDoNothing({ target: resultsTable.filePath });
                     continue;
                 }
 
@@ -63,17 +68,21 @@ async function analyzeDir(dir: string) {
                 });
                 try {
                     let data = JSON.parse(response.output_text);
-                    console.log(`[${entry}]`, data);
+                    console.log(`[${prefix}]`, data);
                     await db.insert(resultsTable).values([{ ...data, filePath, hash }]);
                 } catch (e) {
-                    console.error(`[${entry}]`, e);
-                    console.error(`[${entry}]`, response.output_text);
+                    console.error(`[${prefix}]`, e);
+                    console.error(`[${prefix}]`, response.output_text);
+                    await db.insert(failTable).values([{ filePath, code: e.code ?? null }]).onConflictDoUpdate({ target: failTable.filePath, set: { code: e.code ?? null } });;
                 }
             } catch (e) {
                 console.error(e);
+                await db.insert(failTable).values([{ filePath, code: e.code ?? null }]).onConflictDoUpdate({ target: failTable.filePath, set: { code: e.code ?? null } });
             }
         } else {
-            console.log(`[${entry}]`, "Not a file, skipping")
+            console.log(`[${prefix}]`, "Not a file, skipping")
+            await db.insert(failTable).values([{ filePath}]).onConflictDoNothing();
+
         }
     }
 }

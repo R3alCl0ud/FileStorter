@@ -19,12 +19,13 @@
   "type": "module",
   "main": "src/index.js",
   "scripts": {
-    "test": "npx tsx ./src/index.ts ~/Downloads"
+    "test": "npx tsx ./src/index.ts @$"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^1.0.0-rc.6",
+    "glob": "^15.0.20",
     "openai": "^7.83.0"
   },
   "devDependencies": {

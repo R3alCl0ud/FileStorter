@@ -2,3 +2,5 @@ node_modules
 sorting.sqlite
 
 sorting.db
+
+.env
