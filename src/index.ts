@@ -1,0 +1,75 @@
+import 'dotenv/config';
+import { drizzle } from 'drizzle-orm/libsql';
+import { eq } from "drizzle-orm/sql/expressions";
+import crypto from "node:crypto";
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { argv } from 'node:process';
+import OpenAI from 'openai';
+import { resultsTable } from './db/schema';
+
+const db = drizzle(process.env.DB_FILE_NAME!);
+
+const API_BASE = "http://localhost:8080/v1"
+const SEARCH_DIR = argv[argv.length - 1];
+const SETUP_PROMPT = await fs.readFile('./src/sorterprompt.md', { encoding: 'utf8' });
+
+const client = new OpenAI({
+    baseURL: API_BASE,
+
+    apiKey: process.env['OPENAI_API_KEY'], // This is the default and can be omitted
+});
+
+async function analyzeDir(dir: string) {
+    const stats = await fs.stat(dir);
+    // stats.
+    console.log(stats.isDirectory());
+
+    if (!stats.isDirectory()) {
+        return;
+    }
+
+    const enteries = await fs.readdir(dir, { recursive: true });
+
+    console.log(enteries);
+    for (const entry of enteries) {
+        let filePath = path.join(dir, entry)
+        console.log(filePath);
+        const entryStats = await fs.stat(filePath);
+        if (entryStats.isFile()) {
+            const fileData = await fs.readFile(filePath);
+
+            const hasher = crypto.createHash('sha256');
+            hasher.update(fileData);
+            let hash = hasher.digest("hex");
+            let fileHex = fileData.toString('hex', 0, 3000);
+            let fileText = fileData.toString('utf-8', 0, 3000).replace(/[^\x00-\x7F]/g, ".");
+            // console.log(fileText);
+            let [hasHashAlready] = await db.select().from(resultsTable).where(eq(resultsTable.hash, hash))
+            if (hasHashAlready) {
+                console.log("Already categorized")
+                continue;
+            }
+
+            const response = await client.responses.create({
+                instructions: SETUP_PROMPT,
+                input: `FILENAME: ${entry}
+                HEX: ${fileHex}
+                OFFSET: 0
+                SIZE: ${fileData.byteLength}
+                TEXT: ${fileText}
+                `,
+                max_output_tokens: -1
+            });
+            console.log(response.output_text);
+            try {
+                let data = JSON.parse(response.output_text);
+                await db.insert(resultsTable).values([{ ...data, filePath, hash }]);
+            } catch (e) {
+                console.error(e);
+            }
+        }
+    }
+}
+
+await analyzeDir(SEARCH_DIR);
