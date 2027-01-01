@@ -4,3 +4,4 @@ sorting.sqlite
 sorting.db
 
 .env
+sorting.db-journal
