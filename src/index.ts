@@ -33,7 +33,7 @@ async function analyzeDir(dir: string) {
     }
 
     // const enteries = await fs.readdir(dir, { recursive: true, withFileTypes: true });
-    const enteries = new Glob(`${dir}/**`, { withFileTypes: true })
+    const enteries = new Glob(`${dir}/**.{txt,js,css,html,ts,pdf}`, { withFileTypes: true })
 
     // console.log(enteries.);
     for (const entry of enteries) {
@@ -41,19 +41,28 @@ async function analyzeDir(dir: string) {
         let prefix = filePath.substring(dir.length);
         if (entry.isFile()) {
             try {
+                let [fileAlreadyIndexed] = await db.select().from(resultsTable).where(eq(resultsTable.filePath, filePath));
+
+                if (fileAlreadyIndexed) {
+                    console.log(`[${prefix}]`, "Already indexed")
+                    continue;
+                }
+                console.log(`[${prefix}]`, "Beginning Hash")
 
                 const fileData = await fs.readFile(filePath);
                 const hasher = crypto.createHash('sha256');
                 hasher.update(fileData);
                 let hash = hasher.digest("hex");
-                let fileHex = fileData.toString('hex', 0, 3000);
-                let fileText = fileData.toString('utf-8', 0, 3000).replace(/[^\x00-\x7F]/g, ".");
+                let fileHex = fileData.toString('hex', 0, 30000);
+                let fileText = fileData.toString('utf-8', 0, 30000).replace(/[^\x00-\x7F]/g, ".");
+                console.log(`[${prefix}]`, `Hash: ${hash}`);
                 let [hasHashAlready] = await db.select().from(resultsTable).where(eq(resultsTable.hash, hash))
                 if (hasHashAlready) {
-                    console.log(`[${prefix}]`, "Already categorized")
+                    console.log(`[${prefix}]`, "duplicate file found, matches other file already hashed")
                     await db.insert(resultsTable).values([{ filePath, hash, confidence: 90 }]).onConflictDoNothing({ target: resultsTable.filePath });
                     continue;
                 }
+                console.log(`[${prefix}]`, "Classifying")
 
                 const response = await client.responses.create({
                     instructions: SETUP_PROMPT,
@@ -72,16 +81,18 @@ async function analyzeDir(dir: string) {
                     await db.insert(resultsTable).values([{ ...data, filePath, hash }]);
                 } catch (e) {
                     console.error(`[${prefix}]`, e);
-                    console.error(`[${prefix}]`, response.output_text);
+                    console.error(`[${prefix}]`, response.output_text, "\n");
                     await db.insert(failTable).values([{ filePath, code: e.code ?? null }]).onConflictDoUpdate({ target: failTable.filePath, set: { code: e.code ?? null } });;
                 }
             } catch (e) {
-                console.error(e);
+                console.error(`[${prefix}]`, e);
                 await db.insert(failTable).values([{ filePath, code: e.code ?? null }]).onConflictDoUpdate({ target: failTable.filePath, set: { code: e.code ?? null } });
             }
         } else {
             console.log(`[${prefix}]`, "Not a file, skipping")
-            await db.insert(failTable).values([{ filePath}]).onConflictDoNothing();
+            if (!entry.isDirectory()) {
+                await db.insert(failTable).values([{ filePath, code: "Not a file: " + entry.getType() }]).onConflictDoNothing();
+            }
 
         }
     }
